@@ -22,6 +22,7 @@ const tabs = [
   { id: "inspection", label: "Inspection Domain" },
   { id: "comms", label: "Communications" },
   { id: "vault", label: "Vault & Resources" },
+  { id: "lessonplan", label: "Lesson Plans" },
   { id: "services", label: "Service Map" },
   { id: "ui", label: "UI Routes" },
   { id: "cross", label: "Cross-Cutting" },
@@ -830,6 +831,474 @@ const VaultView = () => (
   </div>
 );
 
+const LessonPlanView = () => {
+  const [showPrompts, setShowPrompts] = useState(false);
+
+  const PromptBlock = ({ label, children }) => (
+    <div style={{
+      background: "#1E1E1E", color: "#D4D4D4", borderRadius: 3,
+      padding: 10, fontSize: 9, fontFamily: "'Courier New', monospace",
+      lineHeight: 1.5, whiteSpace: "pre-wrap", maxHeight: 180, overflow: "auto",
+      border: `1px solid #333`,
+    }}>
+      <div style={{ color: GOLD, fontWeight: 700, marginBottom: 4, fontSize: 10 }}>{label}</div>
+      {children}
+    </div>
+  );
+
+  const PathCard = ({ number, title, actor, color, endpoint, steps, target }) => (
+    <div style={{ border: `2px solid ${color}`, borderRadius: 3, overflow: "hidden" }}>
+      <div style={{
+        background: color, color: WHITE, padding: "6px 10px",
+        fontFamily: "'Courier New', monospace", fontSize: 11, fontWeight: 700,
+        display: "flex", justifyContent: "space-between", alignItems: "center",
+      }}>
+        <span>Path {number}: {title}</span>
+        <span style={{
+          background: "rgba(255,255,255,0.2)", padding: "1px 6px", borderRadius: 2, fontSize: 9,
+        }}>{actor}</span>
+      </div>
+      <div style={{ padding: "8px 10px", fontSize: 10, fontFamily: "'Courier New', monospace", lineHeight: 1.6 }}>
+        {endpoint && (
+          <div style={{
+            background: `${color}10`, border: `1px solid ${color}30`, borderRadius: 2,
+            padding: "3px 8px", marginBottom: 6, fontSize: 9, fontWeight: 600,
+          }}>{endpoint}</div>
+        )}
+        {steps.map((s, i) => (
+          <div key={i} style={{ display: "flex", gap: 6, padding: "2px 0" }}>
+            <span style={{ color, fontWeight: 700, minWidth: 14 }}>{i + 1}.</span>
+            <span>{s}</span>
+          </div>
+        ))}
+        {target && (
+          <div style={{
+            marginTop: 6, padding: "3px 8px", borderRadius: 2, fontSize: 9,
+            background: `${GREEN}10`, border: `1px solid ${GREEN}30`, color: GREEN, fontWeight: 600,
+          }}>→ {target}</div>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div>
+      <Section title="Lesson Plan Generation — 6 Paths to Content">
+        <div style={{
+          display: "flex", gap: 6, alignItems: "center", marginBottom: 16,
+          fontFamily: "'Courier New', monospace", fontSize: 10, flexWrap: "wrap",
+        }}>
+          <span style={{ fontWeight: 700, color: NAVY }}>All paths converge to:</span>
+          {["AIService.generate_lesson()", "→", "Gemini 2.5-pro", "→", "Lesson / VaultLessonPlan saved"].map((s, i) => (
+            <span key={i} style={{
+              background: i % 2 === 1 ? "transparent" : `${PURPLE}12`,
+              border: i % 2 === 1 ? "none" : `1px solid ${PURPLE}30`,
+              padding: i % 2 === 1 ? 0 : "3px 8px", borderRadius: 2,
+              color: i % 2 === 1 ? "#999" : PURPLE, fontWeight: i % 2 === 0 ? 600 : 400,
+            }}>{s}</span>
+          ))}
+        </div>
+
+        <Grid cols={2} gap={10}>
+          <PathCard
+            number={1} title="Lessons Tab (Direct Form)" actor="Teacher" color={BLUE}
+            endpoint="POST /api/lessons/generate/"
+            steps={[
+              "Teacher opens Lessons tab in dashboard",
+              "Fills form: title?, subject↓, grade↓, prompt✎",
+              "Validates: TeacherGradeAssignment exists",
+              "Calls AIService.generate_lesson(prompt, subj, grade)",
+              "Gemini returns structured lesson text",
+              "Creates Lesson object in DB",
+              "Success toast + lesson dialog opens",
+            ]}
+            target="Lesson saved to teacher's personal list"
+          />
+          <PathCard
+            number={2} title="AI Chatbot" actor="Teacher" color={PURPLE}
+            endpoint="POST /api/chatbot/conversations/chat/"
+            steps={[
+              'Teacher sends: "Create a lesson about fractions for 3rd grade"',
+              "GeminiTeachingAssistant parses → FUNCTION_CALL",
+              "Dispatches to create_lesson_plan(title, subj, grade, prompt)",
+              "Calls same AIService.generate_lesson() internally",
+              "Creates Lesson object in DB",
+              "Returns result in chat thread",
+            ]}
+            target="Lesson saved + appears in Lessons tab"
+          />
+          <PathCard
+            number={3} title="Vault — Direct Copy" actor="Teacher" color={GREEN}
+            endpoint="POST /api/vault-lesson-plans/{id}/use_plan/"
+            steps={[
+              "Teacher browses vault (filtered by subject/grade)",
+              "Selects plan → clicks 'Use Plan'",
+              "VaultLessonPlan copied as-is to teacher's Lesson list",
+              "Creates VaultLessonPlanUsage record",
+              "Increments vault plan use_count",
+            ]}
+            target="Lesson copied — no AI call"
+          />
+          <PathCard
+            number={4} title="Vault — AI-Enhanced" actor="Teacher" color={GOLD}
+            endpoint="POST /api/vault-lesson-plans/{id}/generate_lesson/"
+            steps={[
+              "Teacher selects vault plan + adds custom_instructions",
+              "Backend builds rich prompt from ALL vault plan fields",
+              "Injects: objectives, materials, grammar, vocabulary, life_skills",
+              "Calls AIService.generate_lesson(vault_context + instructions)",
+              "Creates Lesson with vault_source FK → VaultLessonPlan",
+              "Optional: scheduled_date for timeline placement",
+            ]}
+            target="Enhanced Lesson with provenance tracking"
+          />
+          <PathCard
+            number={5} title="Yearly Breakdown" actor="Advisor" color={RED}
+            endpoint="POST /api/vault-lesson-plans/generate_yearly/"
+            steps={[
+              "Advisor selects approved CNPTeacherGuide PDF (uploaded by CNP agent)",
+              "Creates YearlyBreakdown linking to the guide's pdf_file",
+              "PDF sent to Gemini via genai.upload_file() (multimodal)",
+              "Prompt: 'Analyze PDF → generate 20-30 lesson plans'",
+              "Each plan saved as VaultLessonPlan (source_type='ai_yearly')",
+              "YearlyBreakdown status: pending → processing → completed",
+            ]}
+            target="20-30 VaultLessonPlans from 1 CNP-approved PDF"
+          />
+          <PathCard
+            number={6} title="Single Plan from PDF" actor="Advisor" color={ORANGE}
+            endpoint="POST /api/vault-lesson-plans/generate_single/"
+            steps={[
+              "Advisor selects CNPTeacherGuide PDF + provides custom topic text",
+              "PDF + instructions sent to Gemini (multimodal)",
+              "Prompt: 'Using attached guide, create detailed plan for [topic]'",
+              "Returns single JSON plan object",
+              "Saved as VaultLessonPlan (source_type='ai_single')",
+            ]}
+            target="1 VaultLessonPlan from CNP-approved guide"
+          />
+        </Grid>
+      </Section>
+
+      <Section title="AI Architecture — Current vs. Target">
+        <div style={{ display: "flex", gap: 12, alignItems: "stretch" }}>
+          <div style={{ flex: 1 }}>
+            <Box title="CURRENT (Shortcut — Prototyping)" color={ORANGE} stereotype="temporary">
+              <div style={{ lineHeight: 1.7 }}>
+                <div><b>Model:</b> Google Gemini 2.5-pro (cloud)</div>
+                <div><b>SDK:</b> google-generativeai Python</div>
+                <div><b>Key:</b> GEMINI_API_KEY in .env</div>
+                <div><b>PDF:</b> CNPTeacherGuide.pdf_file → genai.upload_file()</div>
+                <div><b>Knowledge:</b> Gemini's training + uploaded CNP guides</div>
+                <div><b>Hosting:</b> Google Cloud API</div>
+              </div>
+              <div style={{
+                marginTop: 6, padding: "4px 8px", borderRadius: 2,
+                background: `${ORANGE}15`, border: `1px solid ${ORANGE}40`,
+                fontSize: 9, color: ORANGE, fontWeight: 600,
+              }}>⚠ External dependency — data leaves premise</div>
+            </Box>
+          </div>
+
+          <div style={{
+            display: "flex", flexDirection: "column", justifyContent: "center",
+            fontFamily: "'Courier New', monospace", fontSize: 20, color: "#CCC", padding: "0 4px",
+          }}>→</div>
+
+          <div style={{ flex: 1 }}>
+            <Box title="TARGET (Production — On-Premise)" color={GREEN} stereotype="intended">
+              <div style={{ lineHeight: 1.7 }}>
+                <div><b>Model:</b> Fine-tuned LLM, locally hosted</div>
+                <div><b>Knowledge:</b> RAG over CNPTeacherGuide PDFs</div>
+                <div><b>Vector DB:</b> CNP-approved PDFs chunked + embedded per grade/subject</div>
+                <div><b>Retrieval:</b> Relevant chunks injected at generation time</div>
+                <div><b>PDF:</b> Pre-indexed once (not per-request)</div>
+                <div><b>Hosting:</b> On-premise — zero external API</div>
+              </div>
+              <div style={{
+                marginTop: 6, padding: "4px 8px", borderRadius: 2,
+                background: `${GREEN}15`, border: `1px solid ${GREEN}40`,
+                fontSize: 9, color: GREEN, fontWeight: 600,
+              }}>✓ Data stays on-premise — curriculum-aligned via RAG</div>
+            </Box>
+          </div>
+        </div>
+
+        <div style={{
+          marginTop: 12, background: "#F8F9FA", border: `1px solid ${BORDER}`,
+          borderRadius: 3, padding: 12, fontFamily: "'Courier New', monospace", fontSize: 10,
+        }}>
+          <div style={{ fontWeight: 700, color: NAVY, marginBottom: 6 }}>RAG Pipeline (Target Architecture)</div>
+          <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
+            {[
+              { label: "CNP uploads PDFs", sub: "via CNP Dashboard", color: RED },
+              { label: "→ CNPTeacherGuide", sub: "approved, 1 per grade×subj", color: ORANGE },
+              { label: "→ Chunk + Embed", sub: "pre-processing", color: PURPLE },
+              { label: "→ Vector Store", sub: "indexed knowledge", color: INDIGO },
+              { label: "→ Retrieve chunks", sub: "at generation time", color: TEAL },
+              { label: "→ Inject into prompt", sub: "context window", color: GREEN },
+              { label: "→ Local LLM generates", sub: "curriculum-aligned", color: GOLD },
+            ].map((s, i) => (
+              <div key={i} style={{
+                background: `${s.color}12`, border: `1px solid ${s.color}30`,
+                padding: "4px 10px", borderRadius: 2, textAlign: "center",
+              }}>
+                <div style={{ fontWeight: 700, color: s.color, fontSize: 10 }}>{s.label}</div>
+                <div style={{ fontSize: 8, color: "#888" }}>{s.sub}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Data Flow Diagram">
+        <div style={{
+          background: "#FAFAFA", border: `1px solid ${BORDER}`, borderRadius: 3,
+          padding: 16, fontFamily: "'Courier New', monospace", fontSize: 10,
+        }}>
+          <pre style={{ margin: 0, lineHeight: 1.6, overflow: "auto" }}>{`
+ ┌──────────────────┐
+ │    CNP AGENT     │  ← uploads teacher guide PDFs
+ │                  │
+ │ /api/cnp-teacher─┼──┐
+ │   -guides/       │  │
+ └──────────────────┘  │
+                       │ approved PDFs (status='approved')
+                       ▼
+              ┌──────────────────┐
+              │ CNPTeacherGuide  │  ← 1 per grade × subject
+              │ pdf_file         │
+              │ subject/grade    │
+              └────────┬─────────┘
+                       │
+          ┌────────────┼────────────────────────┐
+          │ (current)  │                        │ (target)
+          │            ▼                        ▼
+          │  ┌─────────────────┐     ┌────────────────────┐
+          │  │ Advisor selects │     │ Chunk + Embed      │
+          │  │ PDF for vault   │     │ → Vector Store     │
+          │  │ AI generation   │     │ → RAG retrieval    │
+          │  └────────┬────────┘     └────────────────────┘
+          │           │
+ ┌────────┼───────────┼─────────────────────────────────────┐
+ │        │           │                                     │
+ │  ┌─────┴─────┐     │     ┌─────────────┐  ┌───────────┐ │
+ │  │  TEACHER  │     │     │   ADVISOR   │  │ AI SERVICE│ │
+ │  │           │     │     │             │  │           │ │
+ │  │ Path 1: F─┼──┐  │     │ Path 5: PDF─┼──┤ generate_ │ │
+ │  │ Path 2: C─┼──┤  │     │ Path 6: PDF─┼──┤ lesson()  │ │
+ │  │ Path 3: C─┼┐ │  │     │ Manual ─────┼──┤ generate_ │ │
+ │  │ Path 4: V─┼┤ │  │     │ Import ─────┼──┤ yearly()  │ │
+ │  └───────────┘│ │  │     └─────────────┘  └─────┬─────┘ │
+ │               │ │  │                             │       │
+ │               │ │  └─────────────────────────────┘       │
+ │               │ │                │                       │
+ │               │ │                ▼                       │
+ │               │ │  ┌───────────────────┐                 │
+ │               │ │  │ VaultLessonPlan   │◄────────────────┘
+ │               │ │  │ source_type:      │  (Paths 5, 6)
+ │               │ │  │  manual/ai_yearly │
+ │               │ │  │  /ai_single/      │
+ │               │ │  │  imported          │
+ │               │ │  └───────┬───────────┘
+ │               │ │          │ use_plan / generate_lesson
+ │               │ │          ▼
+ │               │ └──►┌───────────────┐
+ │               │     │    Lesson      │◄──────────────────
+ │               └────►│ (teacher's    │  (Paths 1, 2)
+ │                     │  personal)    │
+ │                     │ vault_source? │ ← FK to VaultPlan
+ │                     └───────┬───────┘
+ │                             │ generate-test
+ │                             ▼
+ │                     ┌───────────────┐
+ │                     │  Test / QATest│ → Submissions → Portfolio
+ │                     └───────────────┘
+ └──────────────────────────────────────────────────────────┘`}</pre>
+        </div>
+      </Section>
+
+      <Section title="Generation Form (Lessons Tab UI)">
+        <div style={{
+          border: `2px solid ${NAVY}`, borderRadius: 3, overflow: "hidden", maxWidth: 500,
+        }}>
+          <div style={{
+            background: NAVY, color: WHITE, padding: "8px 12px",
+            fontFamily: "'Courier New', monospace", fontSize: 12, fontWeight: 700,
+          }}>✨ Generate Lesson</div>
+          <div style={{ padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+            {[
+              { label: "Title", hint: "optional — defaults to 'AI Generated: {prompt[:50]}'", type: "text" },
+              { label: "Subject", hint: "restricted to teacher's assigned subjects", type: "select" },
+              { label: "Grade Level", hint: "restricted to teacher's assigned grades", type: "select" },
+              { label: "Prompt", hint: "describe what the lesson should cover", type: "textarea" },
+            ].map(f => (
+              <div key={f.label}>
+                <div style={{ fontSize: 10, fontWeight: 600, color: NAVY, marginBottom: 2 }}>{f.label}</div>
+                <div style={{
+                  border: `1px solid ${BORDER}`, borderRadius: 2,
+                  padding: f.type === "textarea" ? "8px" : "6px 8px",
+                  height: f.type === "textarea" ? 50 : "auto",
+                  fontSize: 10, color: "#999", background: "#FAFAFA",
+                  fontFamily: "'Courier New', monospace",
+                }}>{f.hint}</div>
+              </div>
+            ))}
+            <div style={{
+              background: BLUE, color: WHITE, padding: "8px 16px", borderRadius: 2,
+              textAlign: "center", fontWeight: 700, fontSize: 11,
+              fontFamily: "'Courier New', monospace",
+            }}>✨ Generate</div>
+            <div style={{ fontSize: 9, color: RED, fontFamily: "'Courier New', monospace" }}>
+              Disabled if: prompt empty | no subject | no TeacherGradeAssignment
+            </div>
+          </div>
+        </div>
+      </Section>
+
+      <Section title="AI Prompt Templates">
+        <div style={{ marginBottom: 8 }}>
+          <button
+            onClick={() => setShowPrompts(!showPrompts)}
+            style={{
+              background: showPrompts ? NAVY : WHITE, color: showPrompts ? WHITE : NAVY,
+              border: `1px solid ${NAVY}`, borderRadius: 2, padding: "4px 12px",
+              fontSize: 10, fontFamily: "'Courier New', monospace", cursor: "pointer",
+            }}
+          >{showPrompts ? "Hide Prompt Templates" : "Show Prompt Templates (5)"}</button>
+        </div>
+        {showPrompts && (
+          <Grid cols={1} gap={8}>
+            <PromptBlock label="1. Direct Lesson Generation (Paths 1 & 2)">
+{`You are an expert educational content creator.
+Generate a comprehensive lesson based on:
+  Subject: [subject]  |  Grade Level: [grade]
+
+[teacher's prompt]
+
+Structure: 1. Clear title  2. Learning objectives
+3. Detailed content  4. Examples  5. Practice questions
+→ Age-appropriate vocabulary and difficulty.`}
+            </PromptBlock>
+            <PromptBlock label="2. Vault AI-Enhanced (Path 4)">
+{`Based on the following vault lesson plan, generate
+a customized, detailed lesson for teaching.
+
+VAULT PLAN: [title] | [subject] | [grade]
+OBJECTIVES: [objectives JSON array]
+CONTENT: [full content]
+MATERIALS: [materials]  |  DURATION: [minutes]
+GRAMMAR / VOCABULARY / LIFE_SKILLS (if language subj)
+TEACHER'S CUSTOM INSTRUCTIONS: [custom_instructions]
+
+Generate: expanded content, examples, activities,
+step-by-step teaching instructions, assessment Qs.`}
+            </PromptBlock>
+            <PromptBlock label="3. Yearly Breakdown from PDF (Path 5)">
+{`Analyze the attached PDF curriculum document
+for [Subject] - [Grade Level].
+[custom_instructions if provided]
+
+Generate 20-30 lesson plans. Return as JSON array:
+[{ title, description, content, objectives[],
+   materials_needed[], duration_minutes, tags[],
+   grammar[], vocabulary[], life_skills_and_values[] }]
+
+Language subjects: include grammar + vocabulary.
+Others: empty arrays for those fields.`}
+            </PromptBlock>
+            <PromptBlock label="4. Single Plan from PDF (Path 6)">
+{`Using the attached teacher's guide PDF, create
+a detailed lesson plan for [Subject] - [Grade].
+Topic: [custom_text]
+
+Return as JSON object:
+{ title, description, content, objectives[],
+  materials_needed[], duration_minutes, tags[],
+  grammar[], vocabulary[], life_skills_and_values[] }
+
+Make it classroom-ready. Align with teacher's guide.`}
+            </PromptBlock>
+            <PromptBlock label="5. Chatbot FUNCTION_CALL Format">
+{`FUNCTION_CALL: create_lesson_plan
+{
+  "title": "Introduction to Fractions",
+  "subject": "math",
+  "grade_level": "3",
+  "prompt": "Teach 3rd grade students about fractions,
+    covering: parts of a whole, numerators and
+    denominators, visual representations, practice"
+}`}
+            </PromptBlock>
+          </Grid>
+        )}
+      </Section>
+
+      <Section title="Output Structure">
+        <Grid cols={2} gap={10}>
+          <Box title="Lesson Output (Plain Text)" color={BLUE} stereotype="stored in Lesson.content">
+            <div style={{ fontSize: 10, lineHeight: 1.6 }}>
+              <div style={{ fontWeight: 700 }}>1. Title</div>
+              <div style={{ fontWeight: 700 }}>2. Learning Objectives</div>
+              <div style={{ paddingLeft: 12, color: "#666" }}>- Appropriate for grade level</div>
+              <div style={{ fontWeight: 700 }}>3. Detailed Content Explanation</div>
+              <div style={{ paddingLeft: 12, color: "#666" }}>- Tailored to subject + grade</div>
+              <div style={{ fontWeight: 700 }}>4. Examples</div>
+              <div style={{ fontWeight: 700 }}>5. Practice Questions / Activities</div>
+              <div style={{ paddingLeft: 12, color: "#666" }}>- Age-appropriate difficulty</div>
+            </div>
+          </Box>
+          <Box title="VaultLessonPlan Output (JSON)" color={GOLD} stereotype="stored in model fields">
+            <div style={{ fontSize: 10, lineHeight: 1.6 }}>
+              <div><span style={{ color: PURPLE }}>title:</span> str</div>
+              <div><span style={{ color: PURPLE }}>description:</span> str (2-3 sentences)</div>
+              <div><span style={{ color: PURPLE }}>content:</span> full lesson plan text</div>
+              <div><span style={{ color: PURPLE }}>objectives:</span> ["obj1", "obj2", ...]</div>
+              <div><span style={{ color: PURPLE }}>materials_needed:</span> ["mat1", ...]</div>
+              <div><span style={{ color: PURPLE }}>duration_minutes:</span> int (e.g. 45)</div>
+              <div><span style={{ color: PURPLE }}>tags:</span> ["tag1", "tag2", ...]</div>
+              <div style={{ borderTop: `1px dashed ${BORDER}`, marginTop: 4, paddingTop: 4 }}>
+                <div style={{ color: TEAL, fontSize: 9, fontWeight: 700 }}>Language subjects only:</div>
+                <div><span style={{ color: PURPLE }}>grammar:</span> ["point1", ...]</div>
+                <div><span style={{ color: PURPLE }}>vocabulary:</span> ["word1", ...]</div>
+                <div><span style={{ color: PURPLE }}>life_skills_and_values:</span> ["skill1", ...]</div>
+              </div>
+            </div>
+          </Box>
+        </Grid>
+      </Section>
+
+      <Section title="Key Design Facts">
+        <div style={{
+          display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6,
+          fontFamily: "'Courier New', monospace", fontSize: 10,
+        }}>
+          {[
+            { fact: "All 3 teacher paths call the same AIService.generate_lesson()", color: PURPLE },
+            { fact: "Language subjects (EN/FR/AR) get extra: grammar, vocabulary, life_skills", color: TEAL },
+            { fact: "vault_source FK tracks provenance from VaultLessonPlan → Lesson", color: GOLD },
+            { fact: "source_type tracks origin: manual / ai_yearly / ai_single / imported", color: ORANGE },
+            { fact: "PDF multimodal input: advisors use CNP-approved guide PDFs for AI generation", color: RED },
+            { fact: "CNPTeacherGuide is the single source of truth for curriculum PDFs (uploaded by CNP agents, approved, then used by advisors + RAG)", color: "#666" },
+            { fact: "No curriculum database — knowledge comes from CNP guide PDFs + AI training data", color: NAVY },
+            { fact: "TeacherGradeAssignment gates what subjects a teacher can generate for", color: BLUE },
+            { fact: "scheduled_date integrates lessons into the teaching timeline", color: GREEN },
+            { fact: "Gemini API = stopgap. Target = local fine-tuned model + RAG pipeline", color: ORANGE },
+            { fact: "YearlyBreakdown status tracks: pending → processing → completed / failed", color: INDIGO },
+          ].map((f, i) => (
+            <div key={i} style={{
+              background: `${f.color}08`, border: `1px solid ${f.color}25`,
+              padding: "6px 10px", borderRadius: 2, lineHeight: 1.5,
+            }}>
+              <span style={{ color: f.color, fontWeight: 700 }}>{i + 1}.</span> {f.fact}
+            </div>
+          ))}
+        </div>
+      </Section>
+    </div>
+  );
+};
+
 const ServicesView = () => (
   <div>
     <Section title="AI Engine (core/ai_service.py)">
@@ -1099,6 +1568,7 @@ export default function App() {
       case "inspection": return <InspectionView />;
       case "comms": return <CommsView />;
       case "vault": return <VaultView />;
+      case "lessonplan": return <LessonPlanView />;
       case "services": return <ServicesView />;
       case "ui": return <UIView />;
       case "cross": return <CrossCuttingView />;
@@ -1116,7 +1586,7 @@ export default function App() {
           منصة الشعب — SYSTEM ARCHITECTURE
         </div>
         <div style={{ fontSize: 11, opacity: 0.7, marginTop: 2 }}>
-          Native Learn Nexus · UML Schema · 62+ Models · 200+ Endpoints · 13 Roles · 5 Layers
+          Native Learn Nexus · UML Schema · 62+ Models · 200+ Endpoints · 13 Roles · 5 Layers · 6 AI Generation Paths
         </div>
       </div>
 
